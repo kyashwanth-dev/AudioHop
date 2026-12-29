@@ -2,8 +2,8 @@
 
 ## Current repository state
 
-The repository began with only a title in `README.md`. The initial working slice is an in-memory Node.js signaling service plus a
-minimal browser client:
+The repository began with only a title in `README.md`. The current working
+slice is an in-memory Node.js signaling service plus a responsive browser client:
 
 ```text
 Browser client -- WSS --> signaling server -- WSS -- Browser client
@@ -11,12 +11,17 @@ Browser client -- WSS --> signaling server -- WSS -- Browser client
        +----------- WebRTC audio ----------------+
 ```
 
-The browser client captures microphone audio only after an explicit user action
-and sends it on an audio-only WebRTC connection. It defaults to a public STUN
-endpoint and can use caller-supplied ICE servers. The server pairs at most two
-connected WebSocket clients per room,
-requires the room owner to approve a join request, and forwards only WebRTC
-signaling payloads. It does not record, relay, inspect, or persist audio.
+The browser client captures microphone and browser-supported shared
+system/tab audio only after explicit user actions, supports room
+creation/invitation/approval, microphone-only mute, remote volume, and
+disconnect cleanup, and sends audio on an audio-only WebRTC connection. System
+audio capture uses the browser's display-capture picker and varies by
+browser/OS; selected video is not transmitted. The UI
+is responsive to narrow screens and touch controls. It defaults to a public
+STUN endpoint and can use caller-supplied ICE servers. The server pairs at most
+two connected WebSocket clients per room, requires the room owner to approve a
+join request, and forwards only WebRTC signaling payloads. It does not record,
+relay, inspect, or persist audio.
 Rooms that have not been approved expire; closing either peer ends the current
 pairing.
 
@@ -45,9 +50,9 @@ has not validated TURN fallback or successful operation across NATs yet.
 - `apps/desktop/`: React/TypeScript UI and a Tauri/Rust host. Native audio
   capture, device enumeration, playback, and permissions belong behind native
   interfaces; no desktop runtime is present yet.
-- `apps/android/`: Kotlin application. AudioRecord/AudioTrack, foreground
-  session service, runtime permissions, and eligible AudioPlaybackCapture
-  integration belong here; no Android runtime is present yet.
+- `apps/android/`: Kotlin WebView shell. Native AudioRecord/AudioTrack,
+  foreground session service, runtime permissions, and eligible
+  AudioPlaybackCapture integration are not implemented.
 - `packages/protocol/`: shared signaling contract for clients and server.
 - `backend/signaling-server/`: room lifecycle and WebRTC signaling only.
 - Future `audio-engine/`, `webrtc/`, `network-monitor/`, and deployment
