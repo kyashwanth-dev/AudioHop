@@ -45,7 +45,13 @@
       <section class="card">
         <h2>Connection</h2>
         <p id="status" role="status" aria-live="polite">Enable your microphone to begin.</p>
+        <p id="connection-details" class="hint">WebRTC statistics appear after media connects.</p>
         <audio id="remote-audio" controls autoplay></audio>
+        <div class="audio-controls">
+          <button id="mute-mic" class="secondary" disabled>Mute microphone</button>
+          <label for="remote-volume">Remote volume</label>
+          <input id="remote-volume" type="range" min="0" max="100" value="100">
+        </div>
         <button id="disconnect" class="secondary">Disconnect</button>
       </section>
 

@@ -15,8 +15,15 @@ acceptance criteria are not met by the initial signaling slice.
      with two real clients, configure TURN (UDP/TCP/TLS), and test across
      separate networks before considering this phase complete.
 3. **Microphone audio**
-   - Implement separate microphone tracks and independent mute/volume controls.
-   - Test bidirectional transmission and recovery on supported platforms.
+   - Browser slice: separate local microphone tracks can be muted; remote playback
+     has an independent volume control.
+   - Browser connection state exposes ICE state and live inbound RTP statistics,
+     with automatic ICE restart for ICE failure.
+   - Desktop and Android WebView shells add platform launch, microphone permission,
+     and configurable signaling/ICE server settings.
+   - Real-device bidirectional transmission, cross-network TURN testing, and
+     platform recovery require deployed TURN infrastructure and physical devices;
+     these external checks remain integration gates rather than source-only completion.
 4. **Desktop**
    - Add Tauri/React shell, followed by isolated native capture/playback
      integrations for Windows, Linux, and macOS.

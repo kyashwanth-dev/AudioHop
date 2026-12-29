@@ -28,6 +28,9 @@ button.primary { border-color: #71d5c2; background: #187c6b; }
 button.secondary { margin-top: 1rem; }
 button:disabled { opacity: .48; cursor: not-allowed; }
 audio { display: block; width: 100%; margin-top: 1rem; }
+.audio-controls { display: grid; grid-template-columns: auto minmax(180px, 1fr); align-items: center; gap: .75rem; margin-top: 1rem; }
+.audio-controls label { margin: 0; }
+.audio-controls input[type="range"] { width: 100%; }
 .request { border-color: #e4bd67; }
 footer { padding: 1rem 0; font-size: .85rem; }
 

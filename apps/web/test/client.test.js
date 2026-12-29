@@ -153,3 +153,26 @@ test("exchanges WebRTC offer/answer and applies early ICE candidates", async () 
   });
   assert.deepEqual(hostPeer.remoteDescription, { type: "answer", sdp: "answer-sdp" });
 });
+
+test("mutes and unmutes every local microphone track independently", async () => {
+  const events = [];
+  const tracks = [{ enabled: true }, { enabled: true }];
+  const client = new AudioRoomClient({
+    signalingUrl: "wss://audio.example.test/ws",
+    deviceId: "host",
+    deviceName: "Host",
+    localStream: { getAudioTracks: () => tracks },
+    WebSocketImpl: FakeSocket,
+    PeerConnectionImpl: FakePeerConnection,
+    onEvent: (event) => events.push(event),
+  });
+
+  client.setMicrophoneMuted(true);
+  assert.deepEqual(tracks.map((track) => track.enabled), [false, false]);
+  client.setMicrophoneMuted(false);
+  assert.deepEqual(tracks.map((track) => track.enabled), [true, true]);
+  assert.throws(() => client.setMicrophoneMuted("yes"), {
+    name: "TypeError",
+  });
+  assert.equal(events.at(-1).muted, false);
+});
