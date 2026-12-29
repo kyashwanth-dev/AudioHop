@@ -1,0 +1,245 @@
+export class AudioRoomClient {
+  constructor({
+    signalingUrl,
+    deviceId,
+    deviceName,
+    localStream,
+    iceServers = [],
+    WebSocketImpl = globalThis.WebSocket,
+    PeerConnectionImpl = globalThis.RTCPeerConnection,
+    onEvent = () => {},
+  }) {
+    if (!signalingUrl || !deviceId || !deviceName || !localStream) {
+      throw new TypeError("Signaling URL, device identity, and microphone stream are required.");
+    }
+    if (!WebSocketImpl || !PeerConnectionImpl) {
+      throw new Error("This browser does not support WebSocket and WebRTC.");
+    }
+    this.signalingUrl = signalingUrl;
+    this.deviceId = deviceId;
+    this.deviceName = deviceName;
+    this.localStream = localStream;
+    this.iceServers = iceServers;
+    this.WebSocketImpl = WebSocketImpl;
+    this.PeerConnectionImpl = PeerConnectionImpl;
+    this.onEvent = onEvent;
+    this.socket = null;
+    this.peerConnection = null;
+    this.isHost = false;
+    this.pendingCandidates = [];
+    this.closed = false;
+  }
+
+  connect() {
+    if (this.socket) return Promise.resolve();
+    this.closed = false;
+    const socket = new this.WebSocketImpl(this.signalingUrl);
+    this.socket = socket;
+    socket.addEventListener("message", (event) => {
+      let message;
+      try {
+        message = JSON.parse(event.data);
+      } catch {
+        this.emit("error", { message: "Signaling server sent invalid JSON." });
+        return;
+      }
+      this.handleMessage(message).catch((error) => {
+        this.emit("error", { message: error.message });
+      });
+    });
+    socket.addEventListener("close", () => {
+      if (!this.closed) {
+        this.closePeerConnection();
+        this.emit("disconnected", { reason: "signaling_closed" });
+      }
+    });
+    socket.addEventListener("error", () => {
+      this.emit("error", { message: "Could not connect to the signaling server." });
+    });
+    return new Promise((resolve, reject) => {
+      if (socket.readyState === 1) {
+        resolve();
+        return;
+      }
+      const onOpen = () => {
+        socket.removeEventListener("error", onError);
+        resolve();
+      };
+      const onError = () => {
+        socket.removeEventListener("open", onOpen);
+        reject(new Error("Could not connect to the signaling server."));
+      };
+      socket.addEventListener("open", onOpen, { once: true });
+      socket.addEventListener("error", onError, { once: true });
+    });
+  }
+
+  createRoom() {
+    this.isHost = true;
+    this.send({ type: "create_room", deviceId: this.deviceId, deviceName: this.deviceName });
+  }
+
+  joinRoom(roomCode) {
+    this.isHost = false;
+    this.send({
+      type: "join_room",
+      roomCode,
+      deviceId: this.deviceId,
+      deviceName: this.deviceName,
+    });
+  }
+
+  approveJoin() {
+    this.send({ type: "approve_join" });
+  }
+
+  denyJoin() {
+    this.send({ type: "deny_join" });
+  }
+
+  send(message) {
+    if (!this.socket || this.socket.readyState !== 1) {
+      throw new Error("Signaling connection is not open.");
+    }
+    this.socket.send(JSON.stringify(message));
+  }
+
+  emit(type, detail = {}) {
+    this.onEvent({ type, ...detail });
+  }
+
+  async handleMessage(message) {
+    switch (message.type) {
+      case "room_created":
+        this.emit("room_created", message);
+        break;
+      case "join_requested":
+        this.emit("join_requested", message);
+        break;
+      case "join_waiting":
+        this.emit("join_waiting");
+        break;
+      case "join_approved":
+        this.emit("join_approved");
+        break;
+      case "join_denied":
+        this.emit("join_denied");
+        break;
+      case "peer_ready":
+        this.emit("peer_ready", message);
+        await this.startPeerConnection();
+        break;
+      case "signal":
+        await this.handleSignal(message);
+        break;
+      case "peer_disconnected":
+        this.closePeerConnection();
+        this.emit("peer_disconnected");
+        break;
+      case "error":
+        this.emit("error", message);
+        break;
+      default:
+        this.emit("error", { message: "Signaling server sent an unknown message." });
+    }
+  }
+
+  async startPeerConnection() {
+    this.closePeerConnection();
+    const peer = new this.PeerConnectionImpl({ iceServers: this.iceServers });
+    this.peerConnection = peer;
+    this.pendingCandidates = [];
+    peer.addEventListener("icecandidate", ({ candidate }) => {
+      if (candidate) {
+        this.send({
+          type: "signal",
+          signalType: "ice_candidate",
+          data: typeof candidate.toJSON === "function" ? candidate.toJSON() : candidate,
+        });
+      }
+    });
+    peer.addEventListener("track", ({ streams }) => {
+      this.emit("remote_stream", { stream: streams[0] });
+    });
+    peer.addEventListener("connectionstatechange", () => {
+      this.emit("connection_state", { state: peer.connectionState });
+    });
+    for (const track of this.localStream.getAudioTracks()) {
+      peer.addTrack(track, this.localStream);
+    }
+    if (this.isHost) {
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      this.send({
+        type: "signal",
+        signalType: "offer",
+        data: this.serializeDescription(peer.localDescription),
+      });
+    }
+  }
+
+  async handleSignal({ signalType, data }) {
+    if (!this.peerConnection) {
+      this.emit("error", { message: "Received signaling before peer setup." });
+      return;
+    }
+    const peer = this.peerConnection;
+    if (signalType === "ice_candidate") {
+      if (!peer.remoteDescription) {
+        this.pendingCandidates.push(data);
+      } else {
+        await peer.addIceCandidate(data);
+      }
+      return;
+    }
+    if (signalType === "offer" && !this.isHost) {
+      await peer.setRemoteDescription(data);
+      await this.flushPendingCandidates(peer);
+      const answer = await peer.createAnswer();
+      await peer.setLocalDescription(answer);
+      this.send({
+        type: "signal",
+        signalType: "answer",
+        data: this.serializeDescription(peer.localDescription),
+      });
+      return;
+    }
+    if (signalType === "answer" && this.isHost) {
+      await peer.setRemoteDescription(data);
+      await this.flushPendingCandidates(peer);
+      return;
+    }
+    this.emit("error", { message: "Unexpected WebRTC signaling message." });
+  }
+
+  async flushPendingCandidates(peer) {
+    const candidates = this.pendingCandidates;
+    this.pendingCandidates = [];
+    for (const candidate of candidates) {
+      await peer.addIceCandidate(candidate);
+    }
+  }
+
+  serializeDescription(description) {
+    if (typeof description.toJSON === "function") return description.toJSON();
+    return { type: description.type, sdp: description.sdp };
+  }
+
+  closePeerConnection() {
+    if (this.peerConnection) {
+      this.peerConnection.close();
+      this.peerConnection = null;
+    }
+    this.pendingCandidates = [];
+  }
+
+  disconnect() {
+    this.closed = true;
+    if (this.socket?.readyState === 1) {
+      this.socket.send(JSON.stringify({ type: "leave_room" }));
+    }
+    this.closePeerConnection();
+    this.socket?.close();
+    this.socket = null;
+  }
+}

@@ -2,21 +2,23 @@
 
 ## Current repository state
 
-The repository began with only a title in `README.md`. The initial working
-slice is an in-memory Node.js signaling service:
+The repository began with only a title in `README.md`. The initial working slice is an in-memory Node.js signaling service plus a
+minimal browser client:
 
 ```text
-Web / desktop / Android peer (future) -- WSS --> signaling server
-                                             |
-                                             +-- room state and peer signaling
-
-WebRTC media (future) ---------------------> peer to peer or TURN
+Browser client -- WSS --> signaling server -- WSS -- Browser client
+       |                                         |
+       +----------- WebRTC audio ----------------+
 ```
 
-The server pairs at most two connected WebSocket clients per room, requires the
-room owner to approve a join request, and forwards only WebRTC signaling
-payloads. It does not record, relay, inspect, or persist audio. Rooms that have
-not been approved expire; closing either peer ends the current pairing.
+The browser client captures microphone audio only after an explicit user action
+and sends it on an audio-only WebRTC connection. It defaults to a public STUN
+endpoint and can use caller-supplied ICE servers. The server pairs at most two
+connected WebSocket clients per room,
+requires the room owner to approve a join request, and forwards only WebRTC
+signaling payloads. It does not record, relay, inspect, or persist audio.
+Rooms that have not been approved expire; closing either peer ends the current
+pairing.
 
 The server binds to loopback by default. A deployment must terminate TLS at a
 trusted reverse proxy and make the service available over WSS. The current
@@ -33,12 +35,13 @@ Room codes are temporary invitation identifiers, not user authentication.
 Production authentication, abuse-resistant distributed rate limits, and
 durable/recoverable sessions remain future work.
 
-Signaling transport security depends on deploying WSS. The WebSocket service
-does not create WebRTC peer connections and therefore cannot claim DTLS-SRTP
-media encryption, TURN fallback, or successful operation across NATs yet.
+Signaling transport security depends on deploying WSS. The browser's WebRTC implementation negotiates DTLS-SRTP, but this repository
+has not validated TURN fallback or successful operation across NATs yet.
 
 ## Planned platform boundaries
 
+- `apps/web/`: minimal browser client and audio room UI, used for the first
+  WebRTC integration slice.
 - `apps/desktop/`: React/TypeScript UI and a Tauri/Rust host. Native audio
   capture, device enumeration, playback, and permissions belong behind native
   interfaces; no desktop runtime is present yet.

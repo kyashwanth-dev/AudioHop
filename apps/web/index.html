@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AudioHop — WebRTC audio</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">AUDIOHOP · EARLY WEB CLIENT</p>
+        <h1>Connect audio devices</h1>
+        <p class="intro">Exchange microphone audio through an encrypted WebRTC connection.</p>
+      </header>
+
+      <section class="card">
+        <label for="device-name">Device name</label>
+        <input id="device-name" maxlength="80" value="AudioHop device">
+        <button id="enable-mic" class="primary">Enable microphone</button>
+        <p class="hint">Microphone access requires HTTPS or localhost. Your audio is sent peer-to-peer, not through this signaling server.</p>
+      </section>
+
+      <section class="card grid">
+        <div>
+          <h2>Create a room</h2>
+          <button id="create-room" disabled>Create room</button>
+          <p>Room code: <strong id="room-code">—</strong></p>
+        </div>
+        <div>
+          <h2>Join a room</h2>
+          <label for="join-code">Room code</label>
+          <input id="join-code" maxlength="10" autocomplete="off">
+          <button id="join-room" disabled>Request to join</button>
+        </div>
+      </section>
+
+      <section id="join-request" class="card request" hidden>
+        <p><strong id="request-name"></strong> wants to join.</p>
+        <button id="approve" class="primary">Approve</button>
+        <button id="deny">Decline</button>
+      </section>
+
+      <section class="card">
+        <h2>Connection</h2>
+        <p id="status" role="status" aria-live="polite">Enable your microphone to begin.</p>
+        <audio id="remote-audio" controls autoplay></audio>
+        <button id="disconnect" class="secondary">Disconnect</button>
+      </section>
+
+      <details class="card">
+        <summary>ICE server configuration</summary>
+        <p class="hint">Optional JSON array passed to the browser WebRTC implementation. Configure your own STUN/TURN service for network testing; no TURN service or credentials are provided.</p>
+        <label for="ice-servers">ICE servers</label>
+        <textarea id="ice-servers" rows="4" spellcheck="false">[{"urls":"stun:stun.l.google.com:19302"}]</textarea>
+      </details>
+
+      <footer>Rooms are temporary. Use a trusted HTTPS/WSS deployment for internet connections.</footer>
+    </main>
+  </body>
+</html>

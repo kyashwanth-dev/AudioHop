@@ -8,11 +8,12 @@ acceptance criteria are not met by the initial signaling slice.
    - Implement expiring room creation, join approval, and signaling relay.
    - Add focused room and relay tests.
    - Document security boundaries and platform-specific ownership.
-2. **WebRTC client**
-   - Build a minimal client that creates peer connections and exchanges real
-     SDP/ICE messages through this service.
-   - Verify audio-only peer connection with two clients, then configure STUN
-     and TURN (UDP/TCP/TLS) and test across separate networks.
+2. **WebRTC client — initial browser slice implemented; integration incomplete**
+   - A minimal browser client now creates peer connections, exchanges SDP/ICE,
+     and sends/receives microphone audio using WebRTC.
+   - Automated tests use browser API fakes; verify audio-only peer connection
+     with two real clients, configure TURN (UDP/TCP/TLS), and test across
+     separate networks before considering this phase complete.
 3. **Microphone audio**
    - Implement separate microphone tracks and independent mute/volume controls.
    - Test bidirectional transmission and recovery on supported platforms.

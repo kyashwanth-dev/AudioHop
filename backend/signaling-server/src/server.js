@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
@@ -9,6 +10,14 @@ const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_MESSAGE_BYTES = 64 * 1024;
 const MAX_MESSAGES_PER_MINUTE = 60;
 const ROOM_TTL_MS = 15 * 60 * 1000;
+const WEB_ROOT = new URL("../../../apps/web/", import.meta.url);
+const WEB_FILES = new Map([
+  ["/", ["index.html", "text/html; charset=utf-8"]],
+  ["/index.html", ["index.html", "text/html; charset=utf-8"]],
+  ["/app.js", ["src/app.js", "text/javascript; charset=utf-8"]],
+  ["/client.js", ["src/client.js", "text/javascript; charset=utf-8"]],
+  ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
+]);
 
 function createRoomCode() {
   const bytes = randomBytes(10);
@@ -44,10 +53,27 @@ export function createSignalingServer({
   roomCodeGenerator = createRoomCode,
 } = {}) {
   const rooms = new Map();
-  const httpServer = createServer((request, response) => {
+  const httpServer = createServer(async (request, response) => {
     if (request.method === "GET" && request.url === "/health") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ status: "ok" }));
+      return;
+    }
+
+    const asset = WEB_FILES.get(request.url);
+    if (request.method === "GET" && asset) {
+      try {
+        const content = await readFile(new URL(asset[0], WEB_ROOT));
+        response.writeHead(200, {
+          "content-type": asset[1],
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "default-src 'self'; connect-src 'self' ws: wss:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
+        });
+        response.end(content);
+      } catch {
+        response.writeHead(500);
+        response.end("Client assets unavailable.");
+      }
       return;
     }
 
@@ -56,6 +82,7 @@ export function createSignalingServer({
   });
   const webSocketServer = new WebSocketServer({
     server: httpServer,
+    path: "/ws",
     maxPayload: MAX_MESSAGE_BYTES,
   });
 

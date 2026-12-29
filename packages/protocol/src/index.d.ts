@@ -1,11 +1,19 @@
 export type SignalType = "offer" | "answer" | "ice_candidate";
+export type SignalData =
+  | { type: "offer" | "answer"; sdp: string }
+  | {
+      candidate: string;
+      sdpMid?: string | null;
+      sdpMLineIndex?: number | null;
+      usernameFragment?: string | null;
+    };
 
 export type ClientMessage =
   | { type: "create_room"; deviceId: string; deviceName: string }
   | { type: "join_room"; roomCode: string; deviceId: string; deviceName: string }
   | { type: "approve_join" }
   | { type: "deny_join" }
-  | { type: "signal"; signalType: SignalType; data: unknown }
+  | { type: "signal"; signalType: SignalType; data: SignalData }
   | { type: "leave_room" };
 
 export type ServerMessage =
@@ -15,7 +23,7 @@ export type ServerMessage =
   | { type: "join_approved" }
   | { type: "join_denied" }
   | { type: "peer_ready"; deviceId: string; deviceName: string }
-  | { type: "signal"; signalType: SignalType; data: unknown }
+  | { type: "signal"; signalType: SignalType; data: SignalData }
   | { type: "peer_disconnected" }
   | { type: "error"; code: string; message: string };
 

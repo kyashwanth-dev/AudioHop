@@ -9,7 +9,7 @@ let endpoint;
 before(async () => {
   server = createSignalingServer({ host: "127.0.0.1", port: 0 });
   const address = await server.listen();
-  endpoint = `ws://127.0.0.1:${address.port}`;
+  endpoint = `ws://127.0.0.1:${address.port}/ws`;
 });
 
 after(async () => {
@@ -115,4 +115,15 @@ test("serves a health check", async () => {
   const response = await fetch(`http://127.0.0.1:${address.port}/health`);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "ok" });
+});
+
+test("serves only the browser client assets from the HTTP server", async () => {
+  const address = server.httpServer.address();
+  const root = `http://127.0.0.1:${address.port}`;
+  const page = await fetch(root);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  assert.match(await page.text(), /Enable microphone/);
+  assert.match(await (await fetch(`${root}/client.js`)).text(), /class AudioRoomClient/);
+  assert.equal((await fetch(`${root}/server.js`)).status, 404);
 });
