@@ -8,9 +8,12 @@ acceptance criteria are not met by the initial signaling slice.
    - Implement expiring room creation, join approval, and signaling relay.
    - Add focused room and relay tests.
    - Document security boundaries and platform-specific ownership.
-2. **WebRTC client — initial browser slice implemented; integration incomplete**
-   - A minimal browser client now creates peer connections, exchanges SDP/ICE,
-     and sends/receives microphone audio using WebRTC.
+2. **WebRTC client — browser workflow implemented; network integration incomplete**
+   - The responsive browser UI supports microphone permission, room creation,
+     shareable codes, join approval, WebRTC media, mute/volume, diagnostics,
+     and leave/cleanup.
+   - A browser client creates peer connections, exchanges SDP/ICE, and
+     sends/receives microphone audio using WebRTC.
    - Automated tests use browser API fakes; verify audio-only peer connection
      with two real clients, configure TURN (UDP/TCP/TLS), and test across
      separate networks before considering this phase complete.

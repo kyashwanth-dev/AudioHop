@@ -176,3 +176,26 @@ test("mutes and unmutes every local microphone track independently", async () =>
   });
   assert.equal(events.at(-1).muted, false);
 });
+
+test("reconnects after the signaling socket closes", async () => {
+  const { client, events } = createClient(false);
+  await client.connect();
+  const firstSocket = client.socket;
+
+  firstSocket.close();
+
+  assert.equal(client.socket, null);
+  assert.equal(events.at(-1).type, "disconnected");
+  await client.connect();
+  assert.notEqual(client.socket, firstSocket);
+  client.disconnect();
+});
+
+test("rejects a signaling connection that closes before opening", async () => {
+  const { client } = createClient(false);
+  const connection = client.connect();
+  client.socket.close();
+
+  await assert.rejects(connection, /closed before it was ready/);
+  client.disconnect();
+});

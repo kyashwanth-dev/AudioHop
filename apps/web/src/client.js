@@ -24,6 +24,7 @@ export class AudioRoomClient {
     this.PeerConnectionImpl = PeerConnectionImpl;
     this.onEvent = onEvent;
     this.socket = null;
+    this.connectPromise = null;
     this.peerConnection = null;
     this.isHost = false;
     this.pendingCandidates = [];
@@ -32,7 +33,8 @@ export class AudioRoomClient {
   }
 
   connect() {
-    if (this.socket) return Promise.resolve();
+    if (this.socket?.readyState === 1) return Promise.resolve();
+    if (this.connectPromise) return this.connectPromise;
     this.closed = false;
     const socket = new this.WebSocketImpl(this.signalingUrl);
     this.socket = socket;
@@ -48,7 +50,14 @@ export class AudioRoomClient {
         this.emit("error", { message: error.message });
       });
     });
+    let opened = socket.readyState === 1;
+    let rejectConnection = () => {};
     socket.addEventListener("close", () => {
+      if (!opened) {
+        this.connectPromise = null;
+        rejectConnection(new Error("Signaling connection closed before it was ready."));
+      }
+      if (this.socket === socket) this.socket = null;
       if (!this.closed) {
         this.closePeerConnection();
         this.emit("disconnected", { reason: "signaling_closed" });
@@ -56,23 +65,31 @@ export class AudioRoomClient {
     });
     socket.addEventListener("error", () => {
       this.emit("error", { message: "Could not connect to the signaling server." });
-    });
-    return new Promise((resolve, reject) => {
-      if (socket.readyState === 1) {
-        resolve();
-        return;
+      if (!opened) {
+        this.connectPromise = null;
+        rejectConnection(new Error("Could not connect to the signaling server."));
       }
+    });
+    this.connectPromise = new Promise((resolve, reject) => {
+      let settled = false;
+      rejectConnection = (error) => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      };
       const onOpen = () => {
-        socket.removeEventListener("error", onError);
+        opened = true;
+        settled = true;
+        this.connectPromise = null;
         resolve();
       };
-      const onError = () => {
-        socket.removeEventListener("open", onOpen);
-        reject(new Error("Could not connect to the signaling server."));
-      };
-      socket.addEventListener("open", onOpen, { once: true });
-      socket.addEventListener("error", onError, { once: true });
+      if (opened) {
+        onOpen();
+      } else {
+        socket.addEventListener("open", onOpen, { once: true });
+      }
     });
+    return this.connectPromise;
   }
 
   createRoom() {
@@ -257,8 +274,8 @@ export class AudioRoomClient {
           jitter,
           roundTripTime,
         });
-      } catch {
-        // A stats read is diagnostic only and must not interrupt audio.
+      } catch (error) {
+        this.emit("stats_error", { message: error.message });
       }
     }, 2000);
   }
@@ -296,11 +313,13 @@ export class AudioRoomClient {
 
   disconnect() {
     this.closed = true;
-    if (this.socket?.readyState === 1) {
-      this.socket.send(JSON.stringify({ type: "leave_room" }));
+    const socket = this.socket;
+    if (socket?.readyState === 1) {
+      socket.send(JSON.stringify({ type: "leave_room" }));
     }
-    this.closePeerConnection();
-    this.socket?.close();
     this.socket = null;
+    this.connectPromise = null;
+    this.closePeerConnection();
+    socket?.close();
   }
 }

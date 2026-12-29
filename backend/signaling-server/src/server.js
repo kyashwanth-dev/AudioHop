@@ -17,6 +17,7 @@ const WEB_FILES = new Map([
   ["/app.js", ["src/app.js", "text/javascript; charset=utf-8"]],
   ["/client.js", ["src/client.js", "text/javascript; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
+  ["/favicon.svg", ["favicon.svg", "image/svg+xml"]],
 ]);
 
 function createRoomCode() {

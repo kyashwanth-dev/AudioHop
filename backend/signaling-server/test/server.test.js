@@ -124,6 +124,9 @@ test("serves only the browser client assets from the HTTP server", async () => {
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.match(await page.text(), /Enable microphone/);
+  const favicon = await fetch(`${root}/favicon.svg`);
+  assert.equal(favicon.status, 200);
+  assert.match(favicon.headers.get("content-type"), /image\/svg\+xml/);
   assert.match(await (await fetch(`${root}/client.js`)).text(), /class AudioRoomClient/);
   assert.equal((await fetch(`${root}/server.js`)).status, 404);
 });

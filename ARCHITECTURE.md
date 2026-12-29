@@ -2,8 +2,8 @@
 
 ## Current repository state
 
-The repository began with only a title in `README.md`. The initial working slice is an in-memory Node.js signaling service plus a
-minimal browser client:
+The repository began with only a title in `README.md`. The current working
+slice is an in-memory Node.js signaling service plus a responsive browser client:
 
 ```text
 Browser client -- WSS --> signaling server -- WSS -- Browser client
@@ -11,12 +11,14 @@ Browser client -- WSS --> signaling server -- WSS -- Browser client
        +----------- WebRTC audio ----------------+
 ```
 
-The browser client captures microphone audio only after an explicit user action
-and sends it on an audio-only WebRTC connection. It defaults to a public STUN
-endpoint and can use caller-supplied ICE servers. The server pairs at most two
-connected WebSocket clients per room,
-requires the room owner to approve a join request, and forwards only WebRTC
-signaling payloads. It does not record, relay, inspect, or persist audio.
+The browser client captures microphone audio only after an explicit user action,
+supports room creation/invitation/approval, local mute, remote volume, and
+disconnect cleanup, and sends audio on an audio-only WebRTC connection. The UI
+is responsive to narrow screens and touch controls. It defaults to a public
+STUN endpoint and can use caller-supplied ICE servers. The server pairs at most
+two connected WebSocket clients per room, requires the room owner to approve a
+join request, and forwards only WebRTC signaling payloads. It does not record,
+relay, inspect, or persist audio.
 Rooms that have not been approved expire; closing either peer ends the current
 pairing.
 
