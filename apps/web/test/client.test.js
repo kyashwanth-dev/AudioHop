@@ -177,6 +177,44 @@ test("mutes and unmutes every local microphone track independently", async () =>
   assert.equal(events.at(-1).muted, false);
 });
 
+test("sends speaker audio without including it in microphone mute controls", async () => {
+  FakePeerConnection.instances = [];
+  const microphoneTrack = { kind: "audio", enabled: true };
+  const speakerTrack = { kind: "audio", enabled: true };
+  const localTracks = [microphoneTrack, speakerTrack];
+  const microphoneTracks = [microphoneTrack];
+  const stream = {
+    getAudioTracks: () => localTracks,
+    getTracks: () => localTracks,
+  };
+  const microphoneStream = {
+    getAudioTracks: () => microphoneTracks,
+    getTracks: () => microphoneTracks,
+    addTrack: (track) => microphoneTracks.push(track),
+  };
+  const client = new AudioRoomClient({
+    signalingUrl: "wss://audio.example.test/ws",
+    deviceId: "host",
+    deviceName: "Host",
+    localStream: stream,
+    microphoneStream,
+    WebSocketImpl: FakeSocket,
+    PeerConnectionImpl: FakePeerConnection,
+  });
+
+  await client.connect();
+  await client.handleMessage({ type: "peer_ready", deviceName: "Guest" });
+  client.setMicrophoneMuted(true);
+
+  assert.deepEqual(FakePeerConnection.instances[0].addedTracks.map(({ track }) => track), [
+    microphoneTrack,
+    speakerTrack,
+  ]);
+  assert.equal(microphoneTrack.enabled, false);
+  assert.equal(speakerTrack.enabled, true);
+  client.disconnect();
+});
+
 test("reconnects after the signaling socket closes", async () => {
   const { client, events } = createClient(false);
   await client.connect();

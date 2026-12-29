@@ -8,6 +8,7 @@ const request = byId("join-request");
 const remoteAudio = byId("remote-audio");
 const playbackHint = byId("playback-hint");
 const micButton = byId("enable-mic");
+const speakerButton = byId("share-speakers");
 const createButton = byId("create-room");
 const joinButton = byId("join-room");
 const muteButton = byId("mute-mic");
@@ -15,9 +16,14 @@ const remoteVolume = byId("remote-volume");
 const connectionDetails = byId("connection-details");
 const disconnectButton = byId("disconnect");
 const hasMicrophoneApi = Boolean(navigator.mediaDevices?.getUserMedia);
+const hasSpeakerCaptureApi = Boolean(navigator.mediaDevices?.getDisplayMedia);
 let localStream = null;
+let microphoneStream = null;
+let speakerStream = null;
 let client = null;
 let microphoneMuted = false;
+let microphonePending = false;
+let speakerPending = false;
 let roomActionPending = false;
 let isJoining = false;
 let isHost = false;
@@ -27,13 +33,65 @@ function showStatus(message) {
 }
 
 function updateControls() {
-  const ready = Boolean(localStream);
+  const ready = Boolean(localStream?.getAudioTracks().some((track) => track.readyState !== "ended"));
   const roomAvailable = ready && !roomActionPending && !isJoining && !isHost;
-  micButton.disabled = ready || !hasMicrophoneApi;
+  micButton.disabled = Boolean(microphoneStream) || microphonePending || !hasMicrophoneApi || Boolean(client);
+  speakerButton.disabled = speakerPending || !hasSpeakerCaptureApi || (!speakerStream && Boolean(client));
+  speakerButton.textContent = speakerStream ? "Stop sharing speaker output" : "Share speaker output";
   createButton.disabled = !roomAvailable;
   joinButton.disabled = !roomAvailable;
-  muteButton.disabled = !ready;
+  muteButton.disabled = !microphoneStream;
   disconnectButton.disabled = !ready && !client;
+}
+
+function addAudioTrack(track) {
+  if (!localStream) localStream = new MediaStream();
+  localStream.addTrack(track);
+}
+
+function stopTracks(stream) {
+  for (const track of stream?.getTracks() ?? []) track.stop();
+}
+
+function onSourceTrackEnded(source, stream, track) {
+  if ((source === "microphone" ? microphoneStream : speakerStream) !== stream) return;
+  if (localStream?.getTracks().includes(track)) localStream.removeTrack(track);
+  const audioTracks = stream.getAudioTracks();
+  if (source === "speaker" && track.kind === "video") {
+    speakerStream = null;
+    stopTracks(stream);
+  } else if (!audioTracks.some((audioTrack) => audioTrack.readyState !== "ended")) {
+    if (source === "microphone") {
+      microphoneStream = null;
+      microphoneMuted = false;
+      muteButton.textContent = "Mute microphone";
+    }
+    else {
+      speakerStream = null;
+      stopTracks(stream);
+    }
+  }
+  const hasActiveAudio = [microphoneStream, speakerStream].some((sourceStream) =>
+    sourceStream?.getAudioTracks().some((audioTrack) => audioTrack.readyState !== "ended"));
+  if (!hasActiveAudio) {
+    localStream = null;
+    client?.disconnect();
+    client = null;
+    roomActionPending = false;
+    isJoining = false;
+    isHost = false;
+    microphoneMuted = false;
+    remoteAudio.pause();
+    remoteAudio.srcObject = null;
+    playbackHint.hidden = true;
+    roomCode.textContent = "—";
+    roomShare.hidden = true;
+    request.hidden = true;
+    connectionDetails.textContent = "Live network statistics appear when audio is connected.";
+    muteButton.textContent = "Mute microphone";
+    showStatus("Audio capture ended. Enable a microphone or share speaker output to continue.");
+  }
+  updateControls();
 }
 
 function makeDeviceId() {
@@ -174,6 +232,7 @@ function onClientEvent(event) {
       roomCode.textContent = "—";
       roomShare.hidden = true;
       request.hidden = true;
+      connectionDetails.textContent = "Live network statistics appear when audio is connected.";
       updateControls();
       showStatus("Signaling disconnected. Check your connection, then try again.");
       break;
@@ -191,7 +250,9 @@ function onClientEvent(event) {
 }
 
 async function connect() {
-  if (!localStream) throw new Error("Enable your microphone before connecting.");
+  if (!localStream?.getAudioTracks().some((track) => track.readyState !== "ended")) {
+    throw new Error("Enable a microphone or share speaker output before connecting.");
+  }
   if (!client) {
     const deviceName = byId("device-name").value.trim() || "AudioHop device";
     client = new AudioRoomClient({
@@ -199,6 +260,7 @@ async function connect() {
       deviceId: makeDeviceId(),
       deviceName,
       localStream,
+      microphoneStream,
       iceServers: readIceServers(),
       onEvent: onClientEvent,
     });
@@ -220,7 +282,8 @@ async function enableMicrophone() {
     showStatus("This browser cannot access a microphone. Try a current browser over HTTPS.");
     return;
   }
-  micButton.disabled = true;
+  microphonePending = true;
+  updateControls();
   showStatus("Waiting for microphone permission…");
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -231,34 +294,22 @@ async function enableMicrophone() {
       },
       video: false,
     });
-    localStream = stream;
-    for (const track of stream.getAudioTracks()) {
-      track.addEventListener("ended", () => {
-        if (localStream !== stream) return;
-        localStream = null;
-        client?.disconnect();
-        client = null;
-        for (const activeTrack of stream.getTracks()) activeTrack.stop();
-        microphoneMuted = false;
-        roomActionPending = false;
-        isJoining = false;
-        isHost = false;
-        muteButton.textContent = "Mute microphone";
-        micButton.textContent = "Enable microphone";
-        roomCode.textContent = "—";
-        roomShare.hidden = true;
-        request.hidden = true;
-        remoteAudio.pause();
-        remoteAudio.srcObject = null;
-        playbackHint.hidden = true;
-        showStatus("Microphone access ended. Enable it again to continue.");
-        updateControls();
-      });
+    microphoneStream = stream;
+    const audioTracks = stream.getAudioTracks();
+    if (!audioTracks.length) {
+      microphoneStream = null;
+      stopTracks(stream);
+      throw new Error("No microphone audio track was provided.");
     }
+    for (const track of audioTracks) {
+      track.addEventListener("ended", () => onSourceTrackEnded("microphone", stream, track));
+      addAudioTrack(track);
+    }
+    microphonePending = false;
     updateControls();
-    micButton.textContent = "Microphone enabled";
-    showStatus("Microphone ready. Create a room or join with a code.");
+    showStatus("Microphone ready. Add speaker output if wanted, then create or join a room.");
   } catch (error) {
+    microphonePending = false;
     updateControls();
     showStatus(`Microphone unavailable: ${error.message}. Check browser permissions and try again.`);
   }
@@ -266,12 +317,70 @@ async function enableMicrophone() {
 
 micButton.addEventListener("click", enableMicrophone);
 
+speakerButton.addEventListener("click", async () => {
+  if (speakerStream) {
+    const stream = speakerStream;
+    speakerStream = null;
+    for (const track of stream.getTracks()) {
+      if (localStream?.getTracks().includes(track)) localStream.removeTrack(track);
+    }
+    stopTracks(stream);
+    const stillSharingAudio = microphoneStream?.getAudioTracks().some((track) => track.readyState !== "ended");
+    if (!stillSharingAudio) {
+      localStream = null;
+      client?.disconnect();
+      client = null;
+      roomActionPending = false;
+      isJoining = false;
+      isHost = false;
+      remoteAudio.pause();
+      remoteAudio.srcObject = null;
+      playbackHint.hidden = true;
+      roomCode.textContent = "—";
+      roomShare.hidden = true;
+      request.hidden = true;
+    }
+    updateControls();
+    showStatus(stillSharingAudio
+      ? "Speaker output sharing stopped. Your microphone is still available."
+      : "Speaker output sharing stopped. Enable an audio source to continue.");
+    return;
+  }
+  speakerPending = true;
+  updateControls();
+  showStatus("Choose a screen or tab and enable its audio in the browser picker…");
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    const audioTracks = stream.getAudioTracks();
+    if (!audioTracks.length) {
+      stopTracks(stream);
+      throw new Error("The selected source did not provide audio. Choose a tab or screen with audio sharing enabled.");
+    }
+    speakerStream = stream;
+    for (const track of stream.getTracks()) {
+      track.addEventListener("ended", () => onSourceTrackEnded("speaker", stream, track));
+    }
+    for (const track of audioTracks) addAudioTrack(track);
+    speakerPending = false;
+    updateControls();
+    showStatus("Speaker output ready. Create a room or join with a code.");
+  } catch (error) {
+    speakerPending = false;
+    updateControls();
+    if (error.name !== "AbortError") {
+      showStatus(`Speaker sharing unavailable: ${error.message}`);
+    } else {
+      showStatus("Speaker sharing canceled.");
+    }
+  }
+});
+
 muteButton.addEventListener("click", () => {
   try {
     if (client) {
       client.setMicrophoneMuted(!microphoneMuted);
     } else {
-      for (const track of localStream?.getAudioTracks() ?? []) {
+      for (const track of microphoneStream?.getAudioTracks() ?? []) {
         track.enabled = microphoneMuted;
       }
       microphoneMuted = !microphoneMuted;
@@ -366,17 +475,18 @@ remoteAudio.addEventListener("playing", () => {
 });
 
 disconnectButton.addEventListener("click", () => {
-  const stream = localStream;
   localStream = null;
   if (client) client.disconnect();
   client = null;
-  for (const track of stream?.getTracks() ?? []) track.stop();
+  stopTracks(microphoneStream);
+  stopTracks(speakerStream);
+  microphoneStream = null;
+  speakerStream = null;
   microphoneMuted = false;
   roomActionPending = false;
   isJoining = false;
   isHost = false;
   muteButton.textContent = "Mute microphone";
-  micButton.textContent = "Enable microphone";
   roomCode.textContent = "—";
   roomShare.hidden = true;
   request.hidden = true;
@@ -385,12 +495,16 @@ disconnectButton.addEventListener("click", () => {
   playbackHint.hidden = true;
   connectionDetails.textContent = "Live network statistics appear when audio is connected.";
   updateControls();
-  showStatus("You left the room. Your microphone is off.");
+  showStatus("You left the room. Microphone and speaker capture are off.");
 });
 
 if (!hasMicrophoneApi) {
   micButton.disabled = true;
-  showStatus("Microphone access needs a current browser and a secure HTTPS or localhost connection.");
+  if (!hasSpeakerCaptureApi) {
+    showStatus("Audio capture needs a current browser and a secure HTTPS or localhost connection.");
+  } else {
+    showStatus("Microphone capture is unavailable here. You can try sharing speaker output.");
+  }
 }
 remoteAudio.volume = Number(remoteVolume.value) / 100;
 updateControls();

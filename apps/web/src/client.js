@@ -4,13 +4,14 @@ export class AudioRoomClient {
     deviceId,
     deviceName,
     localStream,
+    microphoneStream = localStream,
     iceServers = [],
     WebSocketImpl = globalThis.WebSocket,
     PeerConnectionImpl = globalThis.RTCPeerConnection,
     onEvent = () => {},
   }) {
     if (!signalingUrl || !deviceId || !deviceName || !localStream) {
-      throw new TypeError("Signaling URL, device identity, and microphone stream are required.");
+      throw new TypeError("Signaling URL, device identity, and local audio stream are required.");
     }
     if (!WebSocketImpl || !PeerConnectionImpl) {
       throw new Error("This browser does not support WebSocket and WebRTC.");
@@ -19,6 +20,7 @@ export class AudioRoomClient {
     this.deviceId = deviceId;
     this.deviceName = deviceName;
     this.localStream = localStream;
+    this.microphoneStream = microphoneStream;
     this.iceServers = iceServers;
     this.WebSocketImpl = WebSocketImpl;
     this.PeerConnectionImpl = PeerConnectionImpl;
@@ -296,7 +298,7 @@ export class AudioRoomClient {
     if (typeof muted !== "boolean") {
       throw new TypeError("Microphone muted state must be a boolean.");
     }
-    for (const track of this.localStream.getAudioTracks()) {
+    for (const track of this.microphoneStream?.getAudioTracks() ?? []) {
       track.enabled = !muted;
     }
     this.emit("microphone_muted", { muted });

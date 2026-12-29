@@ -13,13 +13,14 @@ acceptance criteria are not met by the initial signaling slice.
      shareable codes, join approval, WebRTC media, mute/volume, diagnostics,
      and leave/cleanup.
    - A browser client creates peer connections, exchanges SDP/ICE, and
-     sends/receives microphone audio using WebRTC.
+     sends/receives microphone and browser-supported shared system/tab audio
+     using WebRTC. Native speaker-output capture remains platform work.
    - Automated tests use browser API fakes; verify audio-only peer connection
      with two real clients, configure TURN (UDP/TCP/TLS), and test across
      separate networks before considering this phase complete.
 3. **Microphone audio**
-   - Browser slice: separate local microphone tracks can be muted; remote playback
-     has an independent volume control.
+   - Browser slice: microphone tracks can be muted independently of shared
+     system/tab audio; remote playback has an independent volume control.
    - Browser connection state exposes ICE state and live inbound RTP statistics,
      with automatic ICE restart for ICE failure.
    - Desktop and Android WebView shells add platform launch, microphone permission,

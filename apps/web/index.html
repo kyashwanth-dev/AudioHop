@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#101820">
-    <meta name="description" content="Connect two devices for private, peer-to-peer microphone audio with AudioHop.">
-    <title>AudioHop — private audio connection</title>
+    <meta name="description" content="Connect two devices for private, peer-to-peer audio with AudioHop.">
+    <title>AudioHop — private audio sharing</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="/styles.css">
     <script type="module" src="/app.js"></script>
@@ -23,7 +23,7 @@
       <section class="hero" aria-labelledby="page-title">
         <p class="eyebrow">YOUR DEVICES, IN SYNC</p>
         <h1 id="page-title">Sound better together.</h1>
-        <p class="intro">Connect two devices and talk in real time. Your audio uses an encrypted WebRTC connection, not AudioHop’s signaling server.</p>
+        <p class="intro">Connect two devices to talk and share speaker output in real time. Your audio uses an encrypted WebRTC connection, not AudioHop’s signaling server.</p>
       </section>
 
       <section class="card setup-card" aria-labelledby="setup-title">
@@ -31,7 +31,7 @@
           <span class="step-number" aria-hidden="true">01</span>
           <div>
             <h2 id="setup-title">Get your device ready</h2>
-            <p class="hint">Choose a name so the other person knows it’s you.</p>
+            <p class="hint">Choose a name and the audio sources you want to share.</p>
           </div>
         </div>
         <div class="setup-row">
@@ -39,9 +39,12 @@
             <label for="device-name">Device name</label>
             <input id="device-name" maxlength="80" value="AudioHop device" autocomplete="nickname">
           </div>
-          <button id="enable-mic" class="primary" type="button">Enable microphone</button>
+          <div class="capture-buttons">
+            <button id="enable-mic" class="primary" type="button">Enable microphone</button>
+            <button id="share-speakers" class="secondary" type="button">Share speaker output</button>
+          </div>
         </div>
-        <p class="privacy-copy">Your browser will ask for microphone permission. AudioHop never records or relays your audio.</p>
+        <p class="privacy-copy">Choose your audio sources before connecting. Microphone capture uses your browser’s permission prompt. Speaker sharing opens the browser’s screen/tab picker; select system audio if offered. Video is never sent. Audio capture options vary by browser and operating system.</p>
       </section>
 
       <section class="card rooms-card" aria-labelledby="rooms-title">
@@ -95,7 +98,7 @@
           <span class="step-number" aria-hidden="true">03</span>
           <div>
             <h2 id="connection-title">Your connection</h2>
-            <p id="status" role="status" aria-live="polite" aria-atomic="true">Enable your microphone to get started.</p>
+            <p id="status" role="status" aria-live="polite" aria-atomic="true">Choose a microphone or share speaker output to get started.</p>
           </div>
         </div>
         <div class="connection-panel">
@@ -126,7 +129,7 @@
       </details>
 
       <footer>
-        <p>Microphone access requires HTTPS or localhost. Internet connections require a trusted TLS/WSS deployment. Network compatibility depends on your ICE/TURN configuration.</p>
+        <p>Microphone and speaker capture require HTTPS or localhost. Speaker audio availability depends on your browser and operating system. Internet connections require a trusted TLS/WSS deployment; network compatibility depends on your ICE/TURN configuration.</p>
       </footer>
     </main>
   </body>
