@@ -8,11 +8,23 @@ const remoteAudio = byId("remote-audio");
 const micButton = byId("enable-mic");
 const createButton = byId("create-room");
 const joinButton = byId("join-room");
+const muteButton = byId("mute-mic");
+const remoteVolume = byId("remote-volume");
+const connectionDetails = byId("connection-details");
 let localStream = null;
 let client = null;
+let microphoneMuted = false;
 
 function showStatus(message) {
   status.textContent = message;
+}
+
+function setMicrophoneMuted(muted) {
+  for (const track of localStream?.getAudioTracks() ?? []) {
+    track.enabled = !muted;
+  }
+  microphoneMuted = muted;
+  muteButton.textContent = muted ? "Unmute microphone" : "Mute microphone";
 }
 
 function signalingUrl() {
@@ -71,6 +83,24 @@ async function connect() {
         case "connection_state":
           showStatus(`WebRTC connection: ${event.state}`);
           break;
+        case "ice_connection_state":
+          showStatus(`Network connection: ${event.state}`);
+          break;
+        case "connection_failed":
+          showStatus("Connection failed. Retrying ICE; reconnect if recovery does not complete.");
+          break;
+        case "connection_stats":
+          connectionDetails.textContent = [
+            `Packets received: ${event.packetsReceived}`,
+            `Packets lost: ${event.packetsLost}`,
+            `Jitter: ${event.jitter.toFixed ? event.jitter.toFixed(3) : event.jitter}s`,
+            event.roundTripTime === null ? "RTT: unavailable" : `RTT: ${(event.roundTripTime * 1000).toFixed(1)}ms`,
+          ].join(" · ");
+          break;
+        case "microphone_muted":
+          microphoneMuted = event.muted;
+          muteButton.textContent = microphoneMuted ? "Unmute microphone" : "Mute microphone";
+          break;
         case "peer_disconnected":
           remoteAudio.srcObject = null;
           showStatus("The peer disconnected. The room owner can accept another request.");
@@ -96,12 +126,29 @@ micButton.addEventListener("click", async () => {
     localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     micButton.disabled = true;
     micButton.textContent = "Microphone enabled";
+    muteButton.disabled = false;
     createButton.disabled = false;
     joinButton.disabled = false;
     showStatus("Microphone ready. Create a room or join one.");
   } catch (error) {
     showStatus(`Microphone unavailable: ${error.message}`);
   }
+});
+
+muteButton.addEventListener("click", () => {
+  try {
+    if (client) {
+      client.setMicrophoneMuted(!microphoneMuted);
+    } else {
+      setMicrophoneMuted(!microphoneMuted);
+    }
+  } catch (error) {
+    showStatus(`Microphone control failed: ${error.message}`);
+  }
+});
+
+remoteVolume.addEventListener("input", () => {
+  remoteAudio.volume = Number(remoteVolume.value) / 100;
 });
 
 createButton.addEventListener("click", async () => {
@@ -133,7 +180,12 @@ byId("deny").addEventListener("click", () => {
 });
 
 byId("disconnect").addEventListener("click", () => {
-  client?.disconnect();
+  if (client) {
+    if (microphoneMuted) client.setMicrophoneMuted(false);
+    client.disconnect();
+  } else if (microphoneMuted) {
+    setMicrophoneMuted(false);
+  }
   client = null;
   roomCode.textContent = "—";
   request.hidden = true;

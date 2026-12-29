@@ -1,7 +1,13 @@
 # Android client boundary
 
-This directory reserves the Android client location. No Kotlin application,
-Compose UI, audio service, or Android permissions have been implemented yet.
-Future microphone and eligible playback capture must follow Android's runtime
-permission and playback-capture policies; the current signaling service does
-not capture or transmit device audio.
+The Android client is a Kotlin WebView shell around the browser WebRTC client.
+
+```sh
+cd apps/android
+./gradlew assembleDebug
+```
+
+The app requests `RECORD_AUDIO`, opens the signaling server URL configured in
+`MainActivity`, and enables WebRTC media capture in WebView. On Android 10+
+AudioPlaybackCapture is not claimed by this wrapper; system-audio capture
+requires a separate MediaProjection implementation and source-app eligibility.

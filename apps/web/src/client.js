@@ -28,6 +28,7 @@ export class AudioRoomClient {
     this.isHost = false;
     this.pendingCandidates = [];
     this.closed = false;
+    this.statsTimer = null;
   }
 
   connect() {
@@ -163,7 +164,17 @@ export class AudioRoomClient {
     });
     peer.addEventListener("connectionstatechange", () => {
       this.emit("connection_state", { state: peer.connectionState });
+      if (peer.connectionState === "failed") {
+        this.emit("connection_failed", { state: peer.connectionState });
+      }
     });
+    peer.addEventListener("iceconnectionstatechange", () => {
+      this.emit("ice_connection_state", { state: peer.iceConnectionState });
+      if (peer.iceConnectionState === "failed" && typeof peer.restartIce === "function") {
+        peer.restartIce();
+      }
+    });
+    this.startStats(peer);
     for (const track of this.localStream.getAudioTracks()) {
       peer.addTrack(track, this.localStream);
     }
@@ -220,12 +231,62 @@ export class AudioRoomClient {
     }
   }
 
+  startStats(peer) {
+    if (typeof peer.getStats !== "function") return;
+    this.stopStats();
+    this.statsTimer = setInterval(async () => {
+      try {
+        const report = await peer.getStats();
+        let packetsReceived = 0;
+        let packetsLost = 0;
+        let jitter = 0;
+        let roundTripTime = null;
+        for (const value of report.values ? report.values() : []) {
+          if (value.type === "inbound-rtp" && value.kind === "audio") {
+            packetsReceived = value.packetsReceived ?? packetsReceived;
+            packetsLost = value.packetsLost ?? packetsLost;
+            jitter = value.jitter ?? jitter;
+          }
+          if (value.type === "candidate-pair" && value.state === "succeeded") {
+            roundTripTime = value.currentRoundTripTime ?? roundTripTime;
+          }
+        }
+        this.emit("connection_stats", {
+          packetsReceived,
+          packetsLost,
+          jitter,
+          roundTripTime,
+        });
+      } catch {
+        // A stats read is diagnostic only and must not interrupt audio.
+      }
+    }, 2000);
+  }
+
+  stopStats() {
+    if (this.statsTimer) {
+      clearInterval(this.statsTimer);
+      this.statsTimer = null;
+    }
+  }
+
   serializeDescription(description) {
     if (typeof description.toJSON === "function") return description.toJSON();
     return { type: description.type, sdp: description.sdp };
   }
 
+  setMicrophoneMuted(muted) {
+    if (typeof muted !== "boolean") {
+      throw new TypeError("Microphone muted state must be a boolean.");
+    }
+    for (const track of this.localStream.getAudioTracks()) {
+      track.enabled = !muted;
+    }
+    this.emit("microphone_muted", { muted });
+  }
+
   closePeerConnection() {
+    this.stopStats();
     if (this.peerConnection) {
       this.peerConnection.close();
       this.peerConnection = null;
